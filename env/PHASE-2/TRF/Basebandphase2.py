@@ -38,8 +38,8 @@ class MultitonedSignal:
         t = np.linspace(0, duration, int(fs*duration), endpoint=False)
         # Frequencies for the multitoned signal
         f1 = 45  # Frequency component 1
-        f2 = 30  # Frequency component 2
-        f3 = 80  # Frequency component 3
+        f2 = 300  # Frequency component 2
+        f3 = 800  # Frequency component 3
         signal = (np.sin(2 * np.pi * f1 * t)
                   + 0.5 * np.sin(2 * np.pi * f2 * t) + 
                 np.sin(2 * np.pi * f3 * t))
