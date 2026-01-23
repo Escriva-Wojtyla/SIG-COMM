@@ -1,112 +1,80 @@
-#Wideband frequency modulation modelling, using:
-#Baseband signal from Baseband.py
-
-
 import numpy as np
 import matplotlib.pyplot as plt
 from Baseband import MultitonedSignal
 from matplotlib.ticker import MultipleLocator
 
+# Constants
+TARGET_CARRIER_FREQ = 10000  # Final WBFM Carrier
+SAMPLING_FREQUENCY = 200000 
 
-#Defining typical WBFM radio carrier frequency
-CARRIER_FREQUENCY = 10000  # in Hz
+# Armstrong Specifics
+NBFM_CARRIER = 1000          # Initial low-frequency carrier
+MULTIPLIER_N = 10            # Factor to scale NBFM to WBFM (1000Hz * 10 = 10kHz)
+INITIAL_MOD_INDEX = 2.5      # Small index for NBFM stage
 
-#Defining modulation index for WBFM
-MODULATION_INDEX = 25  # Typical value for WBFM    
-
-#Defining sampling frequency
-SAMPLING_FREQUENCY = 200000 # in Hz
-
-def wbfm_modulate(baseband_signal, carrier_freq=CARRIER_FREQUENCY, mod_index=MODULATION_INDEX, fs=SAMPLING_FREQUENCY):
-    
-    #Time vector based on the length of the baseband signal
+def armstrong_wbfm_modulate(baseband_signal, fs=SAMPLING_FREQUENCY):
     t = np.arange(len(baseband_signal)) / fs
     
-    #Integrating the baseband signal
+    # 1. Integration of baseband
     integral_of_baseband = np.cumsum(baseband_signal) / fs
     
-    #Generating the WBFM signal
-    wbfm_signal = np.cos(2 * np.pi * carrier_freq * t + 2 * np.pi * mod_index * integral_of_baseband)
-    return t, wbfm_signal   
-
-#PLOTTING THE WBFM MODULATED SIGNAL AND BASEBAND SIGNAL, AND CARRIER
-#ALL ZOOMED IN FOR CLARITY
+    # 2. Narrowband FM (NBFM) Generation
+    # Approximation: carrier - beta * shifted_carrier * integral
+    carrier_comp = np.cos(2 * np.pi * NBFM_CARRIER * t)
+    sideband_comp = np.sin(2 * np.pi * NBFM_CARRIER * t) * (2 * np.pi * INITIAL_MOD_INDEX * integral_of_baseband)
+    nbfm_signal = carrier_comp - sideband_comp
+    
+    # 3. Frequency Multiplication (Armstrong Stage)
+    # This scales the PHASE argument by N, increasing both freq and mod_index
+    # s_wbfm(t) = cos(N * [wc_low * t + beta_low * integral])
+    wbfm_signal = np.cos(MULTIPLIER_N * (2 * np.pi * NBFM_CARRIER * t + 2 * np.pi * INITIAL_MOD_INDEX * integral_of_baseband))
+    
+    return t, wbfm_signal, nbfm_signal
 
 if __name__ == "__main__":
+    # Generate Baseband
     t, baseband_signal = MultitonedSignal.generate_multitoned_signal()
-    test = 2*np.cos(2*np.pi*10*t)
-    t, wbfm_signal = wbfm_modulate(test)
-
-    #spectrum analysis 
-    carrier = np.cos(2 * np.pi * CARRIER_FREQUENCY * t)
-
-    # 2. Spectrum analysis for all three
-    # We use np.abs() to get the magnitude and normalize by len(signal)
-    spec_base = np.abs(np.fft.fft(baseband_signal)) / len(baseband_signal)
-    spec_carrier = np.abs(np.fft.fft(carrier)) / len(carrier)
-    spec_wbfm = np.abs(np.fft.fft(wbfm_signal)) / len(wbfm_signal)
+    # Use a simple test tone for clearer visualization
+    test_tone = 2 * np.cos(2 * np.pi * 10 * t)
     
+    # Modulate
+    t, wbfm_signal, nbfm_signal = armstrong_wbfm_modulate(test_tone)
+
+    # Spectrum analysis
+    spec_base = np.abs(np.fft.fft(test_tone)) / len(test_tone)
+    spec_nbfm = np.abs(np.fft.fft(nbfm_signal)) / len(nbfm_signal)
+    spec_wbfm = np.abs(np.fft.fft(wbfm_signal)) / len(wbfm_signal)
     freq = np.fft.fftfreq(len(wbfm_signal), d=1/SAMPLING_FREQUENCY)
 
+    plt.figure(figsize=(12, 10))
 
-    #Plotting the baseband, carrier, and WBFM signals, all zoomed in for clarity
-
-    #baseband, then Carrier, then WBFM signal
-
-   
-    plt.figure(figsize=(12, 8))
-
-    # Top: Baseband Time Domain
-    ax2 = plt.subplot(3, 1, 1)
-    ax2.xaxis.set_major_locator(MultipleLocator(0.05))
-    ax2.yaxis.set_major_locator(MultipleLocator(1))
-    plt.plot(t, baseband_signal, label='Baseband Signal')
-    plt.title('Time Domain: Baseband Signal', fontsize=8)
-    plt.xlabel('Time [s]', fontsize=8)
-    plt.ylabel('Amplitude', fontsize=8)
-    plt.grid(True, which='both', color='gray', linestyle='-', linewidth=0.6, alpha=0.8)
-    plt.minorticks_on()
-    plt.grid(True, which='minor', color='black', linestyle=':', linewidth=0.4, alpha=0.5)
+    # Top: Baseband
+    plt.subplot(3, 1, 1)
+    plt.plot(t, test_tone, label='Baseband (Test Tone)')
+    plt.title('Baseband Signal')
+    plt.xlim(0, 0.2)
+    plt.grid(True)
     plt.legend()
 
-    # Middle: NBFMM Modulated Time Domain
-    ax1 = plt.subplot(3, 1, 2)
-    ax1.xaxis.set_major_locator(MultipleLocator(0.005))
-    ax1.yaxis.set_major_locator(MultipleLocator(1))
-    plt.plot(t, wbfm_signal, label='WBFM Signal', color='orange')
-    plt.title('Time Domain: WBFM Modulated Signal', fontsize=8)
-    plt.xlabel('Time [s]',fontsize=8)
-    plt.ylabel('Amplitude',fontsize=8) 
+    # Middle: WBFM Time Domain
+    plt.subplot(3, 1, 2)
+    plt.plot(t, wbfm_signal, color='orange', label='Armstrong WBFM')
+    plt.title(f'Time Domain: WBFM (After {MULTIPLIER_N}x Multiplication)')
     plt.xlim(0, 0.02)
-    plt.grid(True, which='both', color='gray', linestyle='-', linewidth=0.6, alpha=0.8)
-    plt.minorticks_on()
-    plt.grid(True, which='minor', color='black', linestyle=':', linewidth=0.4, alpha=0.5)
-   
+    plt.grid(True)
     plt.legend()
 
-    # Bottom: Combined Spectrum (The "Same Axis" Plot)
+    # Bottom: Spectrum Comparison
     ax = plt.subplot(3, 1, 3)
-    ax.xaxis.set_major_locator(MultipleLocator(1200))
-    ax.yaxis.set_major_locator(MultipleLocator(0.1)) 
-    # Only plot positive frequencies for clarity
-    mask = freq >= 0 
-    plt.plot(freq[mask], spec_base[mask], label='Baseband', color='blue', alpha=0.6)
-    plt.plot(freq[mask], spec_carrier[mask], label='Carrier', color='green', alpha=0.5, linewidth=2)
-    plt.plot(freq[mask], spec_wbfm[mask], label='WBFM Signal', color='red', linestyle='--')
-
-    plt.title('Combined Frequency Spectrum Analysis (Positive Frequencies)', fontsize=8)
-    plt.xlabel('Frequency [Hz]', fontsize=8)
-    plt.ylabel('Magnitude', fontsize=8)
+    mask = freq >= 0
+    plt.plot(freq[mask], spec_nbfm[mask], label='Initial NBFM (1kHz)', color='green', alpha=0.7)
+    plt.plot(freq[mask], spec_wbfm[mask], label='Final WBFM (10kHz)', color='red')
     
-    # Dynamic zoom to see both Baseband and WBFM sidebands
-    plt.xlim(-10, CARRIER_FREQUENCY + 1000) 
-    plt.grid(True, which='both', color='gray', linestyle='-', linewidth=0.6, alpha=0.8)
-    plt.minorticks_on()
-    plt.grid(True, which='minor', color='black', linestyle=':', linewidth=0.4, alpha=0.5)
+    plt.title('Spectrum: NBFM Stage vs Final Armstrong WBFM')
+    plt.xlabel('Frequency [Hz]')
+    plt.xlim(0, TARGET_CARRIER_FREQ + 2000)
+    plt.grid(True)
     plt.legend()
 
-    plt.tight_layout() # Call this BEFORE show
+    plt.tight_layout()
     plt.show()
-
-
-#End of NBFM.py
